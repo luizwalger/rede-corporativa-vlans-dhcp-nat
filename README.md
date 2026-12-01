@@ -26,7 +26,7 @@ roteador de provedor simulando a internet.
 | 30 | VISITANTES | 192.168.30.0/24 | 192.168.30.1 | Fa0/9-12 |
 | 99 | GERENCIA | 192.168.99.0/24 | 192.168.99.1 | SVI do SW1 |
 
-Enlace R1-ISP: [200.10.10.0/30] (R1=.1 ISP=.2). Rede do servidor: 203.0.113.0/24 (ISP=.1 Servidor=.10).
+Enlace R1-ISP: 200.10.10.0/30 (R1=.1 ISP=.2). Rede do servidor: 203.0.113.0/24 (ISP=.1 Servidor=.10).
 
 ## Estrutura do repositório
 ```
@@ -61,7 +61,7 @@ Configurações completas em [`configs/`](configs/).
 | Config do servidor | Server	| IP 203.0.113.10 e registro www.empresa-teste.com | [print](evidencias/10-validacao-dns-server.png) |
 | `show ip route` |	R1	| Rota S* 0.0.0.0/0 via 200.10.10.2 |	[print](evidencias/11-validacao-ip-route.png)|
 | `show ip interface brief` |	R1	| Subinterfaces .10/.20/.30/.99 e Gi0/1 em up/up |	[print](evidencias/12-validacao-show-ip-interface-brief.png) |
-| ping Visitantes → TI| PC5	| sucesso (ainda sem ACL; é bloqueado no Projeto 2) |	[print](evidencias/12-validacao-show-ip-interface-brief.png) |
+| ping Visitantes → TI| PC5	| sucesso (ainda sem ACL; é bloqueado no Projeto 2) |	[print](evidencias/15-teste-ping-visitantes-para-TI.png) |
 
 ## Problemas encontrados e soluções
 **1. PC do Financeiro estava na porta errada e acessava a VLAN do TI**
@@ -73,21 +73,21 @@ Configurações completas em [`configs/`](configs/).
 - Solução: porta conectada corretamente FastEthernet0/5.
 ![validação mac-address-table](evidencias/13.4-problema-mac-address-table-pc-financeiro-corrigido.png)
 
-**2. [PC do Financeiro sem IP após remover a VLAN 20 do trunk - teste controlado](evidencias/14.1-teste-controlado-vlan-trunk-removida.png)**
-- Investigação: PCs do financeiro não conseguiam se comunicar com nenhuma rede externa e não recebia DHCP, atribuindo automaticamente um endereço APIPA (169.254.3.0). Outras redes continuavam sem problema.
+**2. PC do Financeiro sem IP após remover a VLAN 20 do trunk - teste controlado**
+- Investigação: removi a VLAN 20 do trunk de propósito (`switchport trunk allowed vlan remove 20`). PCs do financeiro não conseguiam se comunicar com nenhuma rede externa e não recebiam DHCP, assumindo automaticamente um endereço APIPA (169.254.3.0). Outras VLANs continuavam normais.
 ![ping-financeiro](evidencias/14.2-teste-controlado-ping-interno-e-externo.png)
 ![dhcp-negado](evidencias/14.3-teste-controlado-vlan20-dhcp-negado.png)
 ![ipconfig-APIPA](evidencias/14.4-teste-controlado-ipconfig-pc-FINANCEIRO.png)
 ![ipconfig-TI](evidencias/14.5-teste-controlado-ipconfig-pc-TI-normal.png)
-- Causa: `show vlan brief` mostra que a VLAN 20 está ativa e os PCs estão na porta correta (Fa0/5 e Fa0/6), `show interfaces trunk` mostra onde está o problema, a VLAN 20 está ausente das permitidas. `show ip interfaces brief` no R1 mostra que a Gi0/0.20 está normal (up).
+- Causa: `show vlan brief` mostra que a VLAN 20 está ativa e os PCs estão na porta correta (Fa0/5 e Fa0/6), `show interfaces trunk` mostra onde está o problema, a VLAN 20 está ausente das permitidas. `show ip interface brief` no R1 mostra que a Gi0/0.20 está normal (up).
 ![VLAN 20 ativa](evidencias/14.6-teste-controlado-brief-vlan20-ativa.png)
 ![interfaces trunk](evidencias/14.7-teste-controlado-interfaces-trunk.png)
 ![R1 normal](evidencias/14.8-teste-controlado-R1-ip-interface-brief-normal.png)
-- Solução: Adicionar a VLAN 20 a lista de permissão do trunk.
+- Solução: Adicionar a VLAN 20 à lista de permissão do trunk com `switchport trunk allowed vlan add 20` na Gi0/1 do SW1.
 ![permissao-vlan20](evidencias/14.9-teste-controlado-validacao-vlan20-allowed-interfaces-trunk.png) 
 
 ## Como reproduzir
-1. Abra `rede-corporativa.pkt` no Packet Tracer.
+1. Abra `rede-corporativa.pkt` no Packet Tracer versão 9.0.1.
 2. Aguarde alguns segundos para os links subirem.
 3. Execute os testes da tabela acima.
 
@@ -112,9 +112,9 @@ testar, aprendi mais do que apenas configurar:
   seguir para a porta e a VLAN (`show vlan brief`), depois o trunk
   (`show interfaces trunk`) e só então o roteador. Uma falha mais próxima
   invalida os testes mais distantes, e cada passo elimina uma camada.
-- **`vlan.dat`:** as VLANs ficam gravadas na flash do switch e não aparecem no
-  `show running-config`. Por isso o `SW1.txt` exportado não reproduz a criação
-  delas sozinho. Coloquei o switch em modo VTP transparente, e assim as VLANs passaram a constar no show running-config. Num projeto com um switch só, isso não muda nada no funcionamento
+- **`vlan.dat`:** no modo padrão (VTP server), as VLANs ficam gravadas na flash
+  do switch (`vlan.dat`) e não aparecem no `show running-config`, então um exportda config não reproduzia a criação delas. Coloquei o SW1 em `vtp mode transparent`, e assim as VLANs passaram a constar no `SW1.txt`. Com um único
+  switch, isso não altera o funcionamento da rede.
 - **Planejamento:** fazer a tabela de endereçamento antes de configurar evitou
   retrabalho.
 
@@ -123,8 +123,12 @@ Este projeto é a base de conectividade e, de propósito, não tem hardening:
 1. as VLANs se comunicam entre si, sem ACLs;
 2. as portas sem uso continuam ativas na VLAN 1 e não há port security;
 3. não há acesso remoto seguro (SSH) configurado;
-4. a ACL do NAT é numerada (`access-list 1`) e cobre toda a faixa 192.168.0.0/16, inclusive a VLAN 99 de gerência. 
-- Mantive assim para simplificar a base; as limitações são trabalhadas no [Projeto 2](https://github.com/luizwalger/rede-corporativa-acl-ssh-portsecurity).
+4. a ACL do NAT é numerada (`access-list 1`) e cobre toda a faixa
+   192.168.0.0/16, inclusive a VLAN 99 de gerência.
+
+Mantive assim para simplificar a base. Os itens 1 a 3 são tratados no
+[Projeto 2](https://github.com/luizwalger/rede-corporativa-acl-ssh-portsecurity),
+onde também uso ACLs nomeadas.
 
 
 ## Próximos passos
