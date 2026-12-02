@@ -24,7 +24,7 @@ roteador de provedor simulando a internet.
 | 10 | TI | 192.168.10.0/24 | 192.168.10.1 | Fa0/1-4 |
 | 20 | FINANCEIRO | 192.168.20.0/24 | 192.168.20.1 | Fa0/5-8 |
 | 30 | VISITANTES | 192.168.30.0/24 | 192.168.30.1 | Fa0/9-12 |
-| 99 | GERENCIA | 192.168.99.0/24 | 192.168.99.1 | SVI do SW1 |
+| 99 | GERENCIA | 192.168.99.0/24 | 192.168.99.1 | SVI do SW1 (192.168.99.2) |
 
 Enlace R1-ISP: 200.10.10.0/30 (R1=.1 ISP=.2). Rede do servidor: 203.0.113.0/24 (ISP=.1 Servidor=.10).
 
@@ -61,16 +61,16 @@ Configurações completas em [`configs/`](configs/).
 | Config do servidor | Server	| IP 203.0.113.10 e registro www.empresa-teste.com | [print](evidencias/10-validacao-dns-server.png) |
 | `show ip route` |	R1	| Rota S* 0.0.0.0/0 via 200.10.10.2 |	[print](evidencias/11-validacao-ip-route.png)|
 | `show ip interface brief` |	R1	| Subinterfaces .10/.20/.30/.99 e Gi0/1 em up/up |	[print](evidencias/12-validacao-show-ip-interface-brief.png) |
-| ping Visitantes → TI| PC5	| sucesso (ainda sem ACL; é bloqueado no Projeto 2) |	[print](evidencias/15-teste-ping-visitantes-para-TI.png) |
+| ping Visitantes → TI| PC5	| sucesso (ainda sem ACL; é bloqueado no Projeto 2) |	[print](evidencias/15-validacao-ping-visitantes-ti.png) |
 
 ## Problemas encontrados e soluções
 **1. PC do Financeiro estava na porta errada e acessava a VLAN do TI**
-- Investigação: `show vlan brief` no SW1 para saber se o erro estava na configuração da VLAN. Após a validação da VLAN, usei `show mac address-table` para validar se a porta estava correta no switch e `ipconfig /all` no pc do Financeiro para descobrir o endereço MAC.
+- Investigação: `show vlan brief` no SW1 para saber se o erro estava na configuração da VLAN. Após a validação da VLAN, usei `show mac address-table` para validar se a porta estava correta no switch e `ipconfig /all` no PC do Financeiro para descobrir o endereço MAC.
 ![mac-address-table](evidencias/13.1-problema-mac-address-table-pc-financeiro-rede-ti.png)
 ![ipconfig](evidencias/13.2-problema-ipconfig-pc-financeiro-rede-ti.png)
 - Causa: estava na porta FastEthernet0/3, que faz parte da VLAN 10.
 ![interface](evidencias/13.3-problema-show-interfaces-status.png)
-- Solução: porta conectada corretamente FastEthernet0/5.
+- Solução: PC reconectado à porta FastEthernet0/5.
 ![validação mac-address-table](evidencias/13.4-problema-mac-address-table-pc-financeiro-corrigido.png)
 
 **2. PC do Financeiro sem IP após remover a VLAN 20 do trunk - teste controlado**
@@ -104,16 +104,19 @@ testar, aprendi mais do que apenas configurar:
   PAT para toda a rede sair por um único IP público.
 - **Teste de falha controlado:** removi a VLAN 20 do trunk de propósito e vi que
   ela continuou "ativa" no `show vlan brief`, porque esse comando mostra o banco
-  de VLANs do switch, e não o que passa pelo trunk. Isso só aparece no
-  `show interfaces trunk`. Os PCs do Financeiro continuaram se falando entre si,
-  mas perderam gateway e DHCP (IP 169.254.x.x), o que mostra o que depende do
-  roteador e o que é local ao switch.
+  de VLANs do switch e não o que passa pelo trunk. Isso só aparece no
+  `show interfaces trunk`. No começo, os PCs do Financeiro ainda se comunicavam
+  entre si, porque o tráfego dentro da mesma VLAN não passa pelo trunk. Depois
+  que perderam o DHCP e assumiram endereços 169.254.x.x, a comunicação interna
+  também falhou, porque os PCs ficaram sem endereços da rede da VLAN. A falha no
+  trunk aparece primeiro no que depende do roteador (DHCP e gateway) e só depois
+  afeta o restante.
 - **Diagnóstico do mais perto ao mais longe:** começar pelo PC (`ipconfig`),
   seguir para a porta e a VLAN (`show vlan brief`), depois o trunk
   (`show interfaces trunk`) e só então o roteador. Uma falha mais próxima
   invalida os testes mais distantes, e cada passo elimina uma camada.
 - **`vlan.dat`:** no modo padrão (VTP server), as VLANs ficam gravadas na flash
-  do switch (`vlan.dat`) e não aparecem no `show running-config`, então um exportda config não reproduzia a criação delas. Coloquei o SW1 em `vtp mode transparent`, e assim as VLANs passaram a constar no `SW1.txt`. Com um único
+  do switch (`vlan.dat`) e não aparecem no `show running-config`, então um export da config não reproduzia a criação delas. Coloquei o SW1 em `vtp mode transparent`, e assim as VLANs passaram a constar no `SW1.txt`. Com um único
   switch, isso não altera o funcionamento da rede.
 - **Planejamento:** fazer a tabela de endereçamento antes de configurar evitou
   retrabalho.
